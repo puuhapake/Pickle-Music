@@ -1,0 +1,15 @@
+[project]
+name = "server"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "django>=6.1.4",
+    "django-environ>=0.14.0",
+    "django-ninja>=1.8.0",
+    "requests>=2.34.2",
+]
+
+[dependency-groups]
+dev = [
+    "pylint>=4.2.1",
+]
