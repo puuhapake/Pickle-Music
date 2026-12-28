@@ -15,12 +15,13 @@ class Base(models.Model):
 
 
 class Artist(Base):
-    name = models.CharField(max_length=500)
+    name = models.CharField(max_length=500, unique=True)
+    display_name = models.CharField(max_length=500, blank=True)
     # MusicBrainz will be used as a fallback library for non-catalog items.
     mbid = None
 
     def __str__(self):
-        return self.name
+        return self.display_name or self.name
 
 class Genre(models.Model):
     name = models.CharField(max_length=255, unique=True)
@@ -35,12 +36,21 @@ class Track(Base):
     genres = models.ManyToManyField(Genre, blank=True)
     mbid = None
 
+    # True=Does not belong on an album, and is hidden from album builder.
+    # Intended for loose singles and B-sides.
+    nonalbum = models.BooleanField(default=False)
+
     @property
     def playable(self):
         return self.sources.filter(missing=False).exists()
     
     def __str__(self):
-        return self.title
+        artists = list(self.trackartist_set.all())
+        if not artists:
+            return self.title
+        names = [str(a.artist) for a in artists[:2]]
+        extra = f" +{len(artists) - 2}" if len(artists) > 2 else ""
+        return f"{self.title} - {', '.join(names)}{extra}"
 
 class TrackArtist(models.Model):
     class Role(models.TextChoices):
@@ -73,6 +83,13 @@ class TrackSource(Base):
     duration = models.PositiveIntegerField(null=True, blank=True)
     disc_number = models.PositiveSmallIntegerField(null=True, blank=True)
     coverart_id = models.CharField(max_length=100, null=True, blank=True)
+
+    # Hints only aid admin panel curation. The system does not use them.
+    # Based on embedded file tags.
+    album_hint = models.CharField(max_length=500, blank=True)
+    album_artist_hint = models.CharField(max_length=500, blank=True)
+    track_number_hint = models.PositiveSmallIntegerField(null=True, blank=True)
+    year_hint = models.CharField(max_length=4, blank=True)
 
 class Playlist(Base):
     class Type(models.TextChoices):
@@ -109,7 +126,7 @@ class Playlist(Base):
         max_length=10, choices=Visibility, default=Visibility.PRIVATE
     )
     tracks = models.ManyToManyField(Track, through="PlaylistTrack")
-    reviewed = models.BooleanField(default=False)
+    admin_confirmed_correct = models.BooleanField(default=False)
 
     class Meta:
         constraints = [

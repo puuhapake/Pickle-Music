@@ -6,19 +6,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from catalog.models import Artist, Genre, Track, TrackArtist, TrackSource
+from catalog.utils import normalize
 
-
-def normalize(s):
-    """Normalize key to ignore case, punctuation and whitespace."""
-    if not s:
-        return ""
-    s = s.lower()
-
-    def remove_punctuation(_s):
-        return re.sub(r"[^\w\s]", "", _s)
-
-    s = remove_punctuation(s)
-    return " ".join(s.split())
 
 def split_genres(genre_str):
     """Split genres on literal backslash, stripped, preserving order."""
@@ -88,8 +77,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--dry-run", action="store_true",
-            help="Report what would change without writing."
+            "--commit", action="store_true",
+            help="Accept changes."
         )
         parser.add_argument(
             "--force", action="store_true",
@@ -97,7 +86,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        dry_run = options["dry_run"]
+        accept = options["commit"]
 
         self.stdout.write(f"Fetch songs (Navidrome {settings.NAVIDROME_INTERNAL_URL})...")
         songs = fetch_all_songs()
@@ -111,8 +100,8 @@ class Command(BaseCommand):
             if not options["force"]:
                 raise CommandError("Aborting. Use --force to proceed.")
 
-        if dry_run:
-            self.stdout.write(self.style.WARNING("Dry run: preview changes."))
+        if not accept:
+            self.stdout.write(self.style.WARNING("Preview changes."))
 
         report = {
             "created_tracks": [],
@@ -126,41 +115,60 @@ class Command(BaseCommand):
         for a in Artist.objects.all():
             _name = normalize(a.name)
             artist_lookup[_name] = a
-
-        unassigned_tracks = {}
-        for track in (
-            Track.objects.filter(sources__isnull=True)
-            .prefetch_related("trackartist_set__artist")
-        ):
-            _title = normalize(track.title)
-            unassigned_tracks.setdefault(_title, []).append(track)
-
-        seen_ids = set()
+            if a.display_name:
+                artist_lookup.setdefault(normalize(a.display_name), a)
 
         with transaction.atomic():
-            for song in songs:
-                seen_ids.add(song["id"])
-                self._process_song(
-                    song, report, artist_lookup, unassigned_tracks
+            seen_ids = {song["id"] for song in songs}
+            seen_paths = {song["path"].lower() for song in songs}
+
+            sources_by_id = {}
+            sources_by_path = {}
+
+            for source in TrackSource.objects.all():
+                sources_by_id[source.navidrome_id] = source
+                sources_by_path.setdefault(source.path.lower(), source)
+
+                if source.missing:
+                    continue
+
+                present = (
+                    source.navidrome_id in seen_ids
+                    or source.path.lower() in seen_paths
                 )
 
-            check = TrackSource.objects.exclude(navidrome_id__in=seen_ids)
-            for source in check:
-                if not source.missing:
+                if not present:
                     source.missing = True
                     source.save(update_fields=["missing"])
                     report["missing_sources"].append(source.path)
 
-            if dry_run:
+            unassigned_tracks = {}
+            for track in (
+                Track.objects.exclude(sources__missing=False)
+                .prefetch_related("trackartist_set__artist")
+            ):
+                _title = normalize(track.title)
+                unassigned_tracks.setdefault(_title, []).append(track)
+
+            for song in songs:
+                self._process_song(
+                    song, report, artist_lookup, unassigned_tracks,
+                    sources_by_id, sources_by_path,
+                )
+            
+            if not accept:
                 # undo
                 transaction.set_rollback(True)
 
-        self._print_report(report, dry_run)
+        self._print_report(report, accept)
 
-    def _process_song(self, song, report, artist_lookup, unassigned_tracks):
-        source = TrackSource.objects.filter(navidrome_id=song["id"]).first()
-        if source is None:
-            source = TrackSource.objects.filter(path__iexact=song["path"]).first()
+    def _process_song(self, song, report, artist_lookup, 
+        unassigned_tracks, sources_by_id, sources_by_path
+    ):
+        source = (
+            sources_by_id.get(song["id"])
+            or sources_by_path.get(song["path"].lower())
+        )
 
         if source is not None:
             fields = self._update_source(source, song)
@@ -186,26 +194,47 @@ class Command(BaseCommand):
 
     def _update_source(self, source, song):
         fields = []
+
+        def changed(key, current):
+            return song.get(key) is not None and current != song[key]
+
         if source.navidrome_id != song["id"]:
             source.navidrome_id = song["id"]
             fields.append("navidrome_id")
         if source.path != song["path"]:
             source.path = song["path"]
             fields.append("path")
-        if song.get("duration") is not None and source.duration != song["duration"]:
+        
+        if changed("duration", source.duration):
             source.duration = song["duration"]
             fields.append("duration")
-        if song.get("discNumber") is not None and source.disc_number != song["discNumber"]:
+        if changed("discNumber", source.disc_number):
             source.disc_number = song["discNumber"]
             fields.append("disc_number")
-        if song.get("coverArt") is not None and source.coverart_id != song["coverArt"]:
+        if changed("coverArt", source.coverart_id):
             source.coverart_id = song["coverArt"]
             fields.append("coverart_id")
+
+        # Hints
+        if changed("album", source.album_hint):
+            source.album_hint = song["album"]
+            fields.append("album_hint")
+        if changed("albumArtist", source.album_artist_hint):
+            source.album_artist_hint = song["albumArtist"]
+            fields.append("album_artist_hint")
+        if changed("track", source.track_number_hint):
+            source.track_number_hint = song["track"]
+            fields.append("track_number_hint")
+        if song.get("year") is not None and source.year_hint != str(song["year"]):
+            source.year_hint = str(song["year"])
+            fields.append("year_hint")
+
         if source.missing:
             source.missing = False
             fields.append("missing")
         if fields:
             source.save(update_fields=fields)
+
         return fields
 
     def _find_candidates(self, song, unassigned_tracks):
@@ -218,12 +247,15 @@ class Command(BaseCommand):
             track_artists = {
                 normalize(ta.artist.name) for ta in track.trackartist_set.all()
             }
-            if track_artists != song_artists:
+
+            if not song_artists.issubset(track_artists):
                 continue
+
             if track.duration is not None and song_duration is not None:
                 if abs(track.duration - song_duration) > 2:
                     continue
             candidates.append(track)
+
         return candidates
 
     def _song_artists(self, song):
@@ -240,6 +272,10 @@ class Command(BaseCommand):
             duration=song.get("duration"),
             disc_number=song.get("discNumber"),
             coverart_id=song.get("coverArt"),
+            album_hint=song.get("album") or "",
+            album_artist_hint=song.get("albumArtist") or "",
+            track_number_hint=song.get("track"),
+            year_hint=str(song["year"]) if song.get("year") is not None else "",
             missing=False,
         )
 
@@ -275,8 +311,8 @@ class Command(BaseCommand):
 
         return track
 
-    def _print_report(self, report, dry_run):
-        prefix = "Would " if dry_run else ""
+    def _print_report(self, report, accept):
+        prefix = "Would " if not accept else ""
         limit = 50
 
         def _list(items, fmt):
@@ -324,5 +360,5 @@ class Command(BaseCommand):
             f"{len(report['unresolved_sources'])} unresolved, "
             f"{len(report['missing_sources'])} missing."
         )
-        if dry_run:
-            self.stdout.write(self.style.WARNING("No changes committed (dry run)."))
+        if not accept:
+            self.stdout.write(self.style.WARNING("No changes committed. Use --commit to accept."))

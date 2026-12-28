@@ -1,0 +1,74 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Album Builder</h1>
+<p>
+  {% if show_all %}
+    <a href="?">Hide nonalbum / singletons / junk tags</a>
+  {% else %}
+    Showing {{ groups|length }} uncurated group(s). 
+    <a href="?show_all=1">Show hidden tags</a>
+  {% endif %}
+</p>
+
+<form method="post">
+  {% csrf_token %}
+  {% for group in groups %}
+    <h2 style="margin-top:2em;">
+      <label>
+        <input type="checkbox" name="g{{ forloop.counter0 }}_include" checked>
+        {{ group.key.0 }}
+        {% if group.key.1 %}<small>- {{ group.key.1 }}</small>{% endif %}
+        {% if group.key.2 %}<small>({{ group.key.2 }})</small>{% endif %}
+      </label>
+    </h2>
+
+    <input type="hidden" name="g{{ forloop.counter0 }}_album_hint" value="{{ group.key.0 }}">
+    <input type="hidden" name="g{{ forloop.counter0 }}_album_artist_hint" value="{{ group.key.1 }}">
+    <input type="hidden" name="g{{ forloop.counter0 }}_year_hint" value="{{ group.key.2 }}">
+
+    <table class="results">
+      <thead><tr>
+        <th></th>
+        <th>#</th>
+        <th>Title</th>
+        <th>Artist(s)</th>
+        <th>Path</th>
+        <th>Non-album</th>
+      </tr></thead>
+
+      <tbody>
+      {% for track, src in group.items %}
+      <tr>
+        <td>
+          <input type="checkbox" 
+          name="g{{ forloop.parentloop.counter0 }}_track_ids" 
+          value="{{ track.pk }}" checked>
+        </td>
+        <td>{{ src.track_number_hint|default:" " }}</td>
+        <td>{{ track.title }}</td>
+        <td>
+          {% for ta in track.trackartist_set.all %}
+          {{ ta.artist }}
+          {% if not forloop.last %}, {% endif %}
+          {% endfor %}
+        </td>
+        <td><small>{{ src.path }}</small></td>
+        <td>{{ track.nonalbum|yesno:"✓," }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+
+  <div class="submit-row">
+    <button type="submit" class="default"
+            formaction="{% url 'admin:catalog_playlist_album_builder_bulk_create' %}">
+      Create selected albums
+    </button>
+    <button type="submit"
+            formaction="{% url 'admin:catalog_playlist_album_builder_bulk_nonalbum' %}">
+      Mark selected groups as non-album
+    </button>
+  </div>
+</form>
+{% endblock %}
