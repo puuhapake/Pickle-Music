@@ -3,6 +3,7 @@ import uuid
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 
 
 class Base(models.Model):
@@ -152,3 +153,37 @@ class PlaylistTrack(models.Model):
 
     class Meta:
         ordering = ["position"]
+
+class Entry(Base):
+    class TargetType(models.TextChoices):
+        COLLECTION = "collection"
+        TRACK = "track"
+    
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    
+    target_type = models.CharField(max_length=10, choices=TargetType)
+    collection = models.ForeignKey(
+        Playlist, null=True, blank=True,
+        on_delete=models.CASCADE, related_name="entries")
+    track = models.ForeignKey(
+        Track, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="entries")
+    
+    log_time = models.DateTimeField(default=timezone.now)
+    first_time = models.BooleanField(default=True)
+    
+    rating = models.DecimalField(
+        max_digits=2, decimal_places=1, null=True, blank=True)
+    liked = models.BooleanField(default=False)
+    review = models.TextField(blank=True)
+    tags = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~models.Q(
+                collection__isnull=False, 
+                track__isnull=False),
+                name="entry_at_most_one_target",
+            ),
+        ]

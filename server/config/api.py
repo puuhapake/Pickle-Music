@@ -1,5 +1,12 @@
-from ninja import NinjaAPI, Router
+from ninja import NinjaAPI
 from accounts.auth import TokenAuth
+
+from accounts.api import (
+    router    
+)
+from catalog.api import (
+    albums_router, tracks_router, playlists_router, entries_router
+)
 
 
 api = NinjaAPI(
@@ -7,17 +14,14 @@ api = NinjaAPI(
     auth=TokenAuth(),
 )
 
-router = Router()
-api.add_router("/auth", router)
-
 @api.get("/ping")
 def ping(request):
     return {
         "pong": True,
     }
 
-@router.get("/me")
-def me(request):
-    return {
-        "username": request.auth.username,
-    }
+api.add_router("/auth", router)
+api.add_router("/albums", albums_router)
+api.add_router("/tracks", tracks_router)
+api.add_router("/playlists", playlists_router)
+api.add_router("/entries", entries_router)

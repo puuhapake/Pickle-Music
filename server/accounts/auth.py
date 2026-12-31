@@ -11,9 +11,10 @@ class TokenAuth(APIKeyHeader):
         if not key or not key.startswith(T_PREFIX):
             return None
         
-        return (
+        token = (
             ApiToken.objects
             .select_related("user")
             .filter(token=key[len(T_PREFIX):])
-            .first().user
+            .first()
         )
+        return token.user if token else None
