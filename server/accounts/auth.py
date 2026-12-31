@@ -10,7 +10,7 @@ class TokenAuth(APIKeyHeader):
     def authenticate(self, request, key):
         if not key or not key.startswith(T_PREFIX):
             return None
-        
+
         token = (
             ApiToken.objects
             .select_related("user")

@@ -13,7 +13,7 @@ def split_genres(genre_str):
     """Split genres on literal backslash, stripped, preserving order."""
     if not genre_str:
         return []
-    
+
     result = []
     for p in re.split(r"\\", genre_str):
         if not p.strip():
@@ -155,14 +155,14 @@ class Command(BaseCommand):
                     song, report, artist_lookup, unassigned_tracks,
                     sources_by_id, sources_by_path,
                 )
-            
+
             if not accept:
                 # undo
                 transaction.set_rollback(True)
 
         self._print_report(report, accept)
 
-    def _process_song(self, song, report, artist_lookup, 
+    def _process_song(self, song, report, artist_lookup,
         unassigned_tracks, sources_by_id, sources_by_path
     ):
         source = (
@@ -204,7 +204,7 @@ class Command(BaseCommand):
         if source.path != song["path"]:
             source.path = song["path"]
             fields.append("path")
-        
+
         if changed("duration", source.duration):
             source.duration = song["duration"]
             fields.append("duration")

@@ -1,19 +1,21 @@
 from uuid import UUID
 
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q, Count
 from django.conf import settings
 from django.http import HttpResponseRedirect
+from django.utils import timezone
 
 from ninja import Router
 from ninja.errors import HttpError
 
 from .models import (
-    Playlist, Track, Entry
+    Playlist, Track, Entry, PlaylistTrack
 )
 from .schemas import (
-    AlbumListOut, AlbumDetailOut, AlbumPageOut, 
-    PlaylistIn, PlaylistOut, 
+    AlbumListOut, AlbumDetailOut, AlbumPageOut,
+    PlaylistIn, PlaylistOut,
     EntryIn, EntryOut,
 )
 
@@ -26,9 +28,9 @@ def _artist_rows(track):
                 artist.position,
                 artist.artist.name,
         )
-        
+
     artists = sorted(
-        track.trackartist_set.all(), 
+        track.trackartist_set.all(),
         key=main_before_feat_numeric,
     )
 
@@ -59,14 +61,14 @@ def list_albums(request, search="", page=1, page_size=50):
         .select_related("album_artist")
         .annotate(track_count=Count("playlisttrack"))
         .order_by("title"))
-    
+
     if search:
         qs = qs.filter(
             Q(title__icontains=search)
             | Q(album_artist__name__icontains=search)
             | Q(album_artist__display_name__icontains=search)
         )
-    
+
     paginator = Paginator(qs, page_size)
     page_obj = paginator.get_page(page)
 
@@ -79,7 +81,7 @@ def list_albums(request, search="", page=1, page_size=50):
             "display_released": album.display_released,
             "track_count": album.track_count,
         })
-    
+
     return {
         "results": results,
         "total": paginator.count,
@@ -96,14 +98,14 @@ def get_album(request, album_id: UUID):
                 "playlisttrack_set__track__trackartist_set__artist",
                 "playlisttrack_set__track__sources",
             ).first())
-    
+
     if album is None:
         raise HttpError(404, "Album not found")
 
     tracks = []
     for ptrack in album.playlisttrack_set.all():
         tracks.append(_track_dict(ptrack.track))
-    
+
     return {
         "id": album.id,
         "title": album.title,
@@ -180,7 +182,7 @@ def create_playlist(request, data: PlaylistIn):
             tracks.append(
                 PlaylistTrack(playlist=playlist, track_id=track_id, position=i)
             )
-        
+
         PlaylistTrack.objects.bulk_create(tracks)
     return _playlist_detail(playlist)
 
@@ -189,10 +191,10 @@ def get_playlist(request, playlist_id: UUID):
     playlist = (accessible_playlists(request.auth)
         .filter(id=playlist_id)
         .first())
-    
+
     if playlist is None:
         raise HttpError(404, "Playlist not found")
-    
+
     return _playlist_detail(playlist)
 
 @playlists_router.patch("/{playlist_id}", response=PlaylistOut)
@@ -205,12 +207,12 @@ def update_playlist(request, playlist_id: UUID, data: PlaylistIn):
 
     if playlist is None:
         raise HttpError(404, "Playlist not found")
-    
+
     with transaction.atomic():
         playlist.title = data.title
         if data.visibility:
             playlist.visibility = data.visibility
-        
+
         playlist.save()
         PlaylistTrack.objects.filter(playlist=playlist).delete()
 
@@ -220,7 +222,7 @@ def update_playlist(request, playlist_id: UUID, data: PlaylistIn):
                 PlaylistTrack(playlist=playlist, track_id=track_id, position=i)
             )
         PlaylistTrack.objects.bulk_create(tracks)
-    
+
     return _playlist_detail(playlist)
 
 @playlists_router.delete("/{playlist_id}")
@@ -233,7 +235,7 @@ def delete_playlist(request, playlist_id: UUID):
 
     if not deleted:
         raise HttpError(404, "Playlist not found")
-    
+
     return {
         "ok": True
     }
@@ -272,10 +274,10 @@ def create_entry(request, data: EntryIn):
 @entries_router.get("/", response=list[EntryOut])
 def list_entries(request, collection_id: UUID | None = None):
     entries = Entry.objects.filter(user=request.auth).order_by("-log_time")
-    
+
     if collection_id:
         entries = entries.filter(collection_id=collection_id)
-    
+
     results = []
     for entry in entries:
         results.append({

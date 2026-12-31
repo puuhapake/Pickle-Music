@@ -2,7 +2,7 @@ from ninja import NinjaAPI
 from accounts.auth import TokenAuth
 
 from accounts.api import (
-    router    
+    router
 )
 from catalog.api import (
     albums_router, tracks_router, playlists_router, entries_router

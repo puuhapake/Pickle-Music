@@ -9,7 +9,10 @@ from django.db import transaction
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-from catalog.models import Track, Playlist, PlaylistTrack, Artist, TrackArtist, TrackSource, Genre
+from catalog.models import (
+    Track, Playlist, PlaylistTrack, Genre,
+    Artist, TrackArtist, TrackSource,
+)
 from catalog.utils import normalize
 
 
@@ -24,7 +27,7 @@ class UnassignedTrackFilter(admin.SimpleListFilter):
             ('yes', lazy("Unassigned (no track)")),
             ('no', lazy("Assigned")),
         ]
-    
+
     def queryset(self, request, queryset):
         if self.value() == 'yes':
             return queryset.filter(track__isnull=True)
@@ -47,7 +50,7 @@ def resolve_album_artist(artist, track_ids):
                     return a
                 if a.display_name and normalize(a.display_name) == norm:
                     return a
-    
+
     counts = Counter(
         TrackArtist.objects.filter(
             track_id__in=track_ids, role=TrackArtist.Role.MAIN
@@ -122,11 +125,11 @@ class TrackAdmin(admin.ModelAdmin):
             .annotate(_title_lower=Lower("title"))
             .prefetch_related("trackartist_set__artist")
         )
-    
+
     @admin.display(description="Title", ordering="_title_lower")
     def title_sortable(self, obj):
         return obj.title
-    
+
     @admin.display(description="Artists")
     def primary_artists(self, obj):
         return ', '.join(str(a.artist) for a in obj.trackartist_set.all()) or '-'
@@ -175,7 +178,7 @@ class PlaylistAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(_title_lower=Lower("title"))
-    
+
     @admin.display(description="Title", ordering="_title_lower")
     def title_sortable(self, obj):
         return obj.title
@@ -222,14 +225,14 @@ class PlaylistAdmin(admin.ModelAdmin):
                 continue
             key = (src.album_hint, src.album_artist_hint, src.year_hint)
             groups[key].append((t, src))
-        
+
         for key, items in groups.items():
             items.sort(key=lambda pair: (
                 pair[1].disc_number or 0,
                 pair[1].track_number_hint or 0,
                 pair[1].path,
             ))
-        
+
         context = {
             "groups": [
                 {"key": key, "items": items}
@@ -241,12 +244,12 @@ class PlaylistAdmin(admin.ModelAdmin):
 
     def _extract_groups(self, request):
         indices = set()
-        
+
         for key in request.POST:
             m = re.match(r"^g(\d+)_", key)
             if m:
                 indices.add(int(m.group(1)))
-        
+
         for i in sorted(indices):
             if f"g{i}_include" not in request.POST:
                 continue
@@ -260,7 +263,7 @@ class PlaylistAdmin(admin.ModelAdmin):
     def album_builder_bulk_create(self, request):
         if request.method != "POST":
             return HttpResponseBadRequest()
-        
+
         created = 0
         with transaction.atomic():
             for t in self._extract_groups(request):
@@ -314,7 +317,7 @@ class TrackSourceAdmin(admin.ModelAdmin):
     list_filter = ["missing", UnassignedTrackFilter]
     search_fields = ["path", "navidrome_id", "track__title"]
     autocomplete_fields = ["track"]
-    readonly_fields = ["navidrome_id", "path", 
+    readonly_fields = ["navidrome_id", "path",
         "album_hint", "album_artist_hint", "track_number_hint", "year_hint"]
 
     def get_queryset(self, request):

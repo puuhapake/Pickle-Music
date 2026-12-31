@@ -33,3 +33,4 @@ target/
 *.pyc
 tree.md
 doc.md
+/.vscode

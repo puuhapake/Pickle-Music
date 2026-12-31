@@ -15,6 +15,7 @@ def login(request, data: LoginIn):
     user = authenticate(username=data.username, password=data.password)
     if user is None:
         raise HttpError(401, "Invalid credentials")
+
     token = secrets.token_hex(32)
     ApiToken.objects.create(user=user, token=token, device=data.device)
     return {
@@ -27,7 +28,7 @@ def logout(request):
     header = request.META.get("HTTP_AUTHORIZATION", "")
     if header.startswith(T_PREFIX):
         ApiToken.objects.filter(token=header[len(T_PREFIX):]).delete()
-    
+
     return {
         "ok": True,
     }

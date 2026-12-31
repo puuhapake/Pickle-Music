@@ -1,6 +1,7 @@
 from uuid import UUID
 from typing import Optional
 from ninja import Schema
+from datetime import datetime
 
 
 class ArtistOut(Schema):

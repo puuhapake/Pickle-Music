@@ -19,7 +19,7 @@ class Artist(Base):
     name = models.CharField(max_length=500, unique=True)
     display_name = models.CharField(max_length=500, blank=True)
     # MusicBrainz will be used as a fallback library for non-catalog items.
-    mbid = None
+    # mbid = None
 
     def __str__(self):
         return self.display_name or self.name
@@ -44,7 +44,7 @@ class Track(Base):
     @property
     def playable(self):
         return self.sources.filter(missing=False).exists()
-    
+
     def __str__(self):
         artists = list(self.trackartist_set.all())
         if not artists:
@@ -72,11 +72,11 @@ class TrackArtist(models.Model):
 
 class TrackSource(Base):
     track = models.ForeignKey(
-        Track, on_delete=models.SET_NULL, 
+        Track, on_delete=models.SET_NULL,
         null=True, blank=True,
         related_name="sources"
     )
-    
+
     navidrome_id = models.CharField(max_length=100, unique=True)
     path = models.CharField(max_length=1000)
     missing = models.BooleanField(default=False)
@@ -106,8 +106,8 @@ class Playlist(Base):
     title = models.CharField(max_length=500)
     type = models.CharField(max_length=10, choices=Type)
     album_artist = models.ForeignKey(
-        Artist, 
-        null=True, blank=True, 
+        Artist,
+        null=True, blank=True,
         on_delete=models.PROTECT
     )
 
@@ -117,8 +117,8 @@ class Playlist(Base):
     )
 
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, 
-        null=True, blank=True, 
+        settings.AUTH_USER_MODEL,
+        null=True, blank=True,
         on_delete=models.CASCADE
     )
 
@@ -142,7 +142,7 @@ class Playlist(Base):
                 name="album_visibility_unused"
             ),
         ]
-    
+
     def __str__(self):
         return self.title
 
@@ -158,10 +158,10 @@ class Entry(Base):
     class TargetType(models.TextChoices):
         COLLECTION = "collection"
         TRACK = "track"
-    
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    
+
     target_type = models.CharField(max_length=10, choices=TargetType)
     collection = models.ForeignKey(
         Playlist, null=True, blank=True,
@@ -169,10 +169,10 @@ class Entry(Base):
     track = models.ForeignKey(
         Track, null=True, blank=True,
         on_delete=models.SET_NULL, related_name="entries")
-    
+
     log_time = models.DateTimeField(default=timezone.now)
     first_time = models.BooleanField(default=True)
-    
+
     rating = models.DecimalField(
         max_digits=2, decimal_places=1, null=True, blank=True)
     liked = models.BooleanField(default=False)
@@ -182,7 +182,7 @@ class Entry(Base):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=~models.Q(
-                collection__isnull=False, 
+                collection__isnull=False,
                 track__isnull=False),
                 name="entry_at_most_one_target",
             ),

@@ -1,2 +1,15 @@
 [MASTER]
-ignore=.venv
+ignore=.venv,migrations
+
+load-plugins=
+	pylint_django,
+
+django-settings-module=config.settings
+
+disable=
+	missing-class-docstring,
+	missing-module-docstring,
+	import-outside-toplevel,
+	missing-function-docstring,
+	too-few-public-methods,
+	wrong-import-order,
