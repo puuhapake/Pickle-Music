@@ -89,7 +89,7 @@ def list_albums(request, search="", page=1, page_size=50):
         "page_size": page_size,
     }
 
-@albums_router.get("/{album_id}", response=AlbumDetailOut)
+@albums_router.get("/{album_id}/", response=AlbumDetailOut)
 def get_album(request, album_id: UUID):
     album = (Playlist.objects
             .filter(type="album", admin_confirmed_correct=True, id=album_id)
@@ -117,7 +117,7 @@ def get_album(request, album_id: UUID):
 
 tracks_router = Router()
 
-@tracks_router.get("/{track_id}/stream")
+@tracks_router.get("/{track_id}/stream/")
 def stream_track(request, track_id: UUID):
     track = Track.objects.filter(id=track_id).first()
     if track is None:
@@ -186,7 +186,7 @@ def create_playlist(request, data: PlaylistIn):
         PlaylistTrack.objects.bulk_create(tracks)
     return _playlist_detail(playlist)
 
-@playlists_router.get("/{playlist_id}", response=PlaylistOut)
+@playlists_router.get("/{playlist_id}/", response=PlaylistOut)
 def get_playlist(request, playlist_id: UUID):
     playlist = (accessible_playlists(request.auth)
         .filter(id=playlist_id)
@@ -197,7 +197,7 @@ def get_playlist(request, playlist_id: UUID):
 
     return _playlist_detail(playlist)
 
-@playlists_router.patch("/{playlist_id}", response=PlaylistOut)
+@playlists_router.patch("/{playlist_id}/", response=PlaylistOut)
 def update_playlist(request, playlist_id: UUID, data: PlaylistIn):
     playlist = Playlist.objects.filter(
         id=playlist_id,
@@ -225,7 +225,7 @@ def update_playlist(request, playlist_id: UUID, data: PlaylistIn):
 
     return _playlist_detail(playlist)
 
-@playlists_router.delete("/{playlist_id}")
+@playlists_router.delete("/{playlist_id}/")
 def delete_playlist(request, playlist_id: UUID):
     deleted, _ = Playlist.objects.filter(
         id=playlist_id,

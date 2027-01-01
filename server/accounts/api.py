@@ -33,7 +33,7 @@ def logout(request):
         "ok": True,
     }
 
-@router.get("/me")
+@router.get("/me/")
 def me(request):
     return {
         "username": request.auth.username,
